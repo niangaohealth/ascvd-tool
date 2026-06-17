@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASCVD总体风险评估工具</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; background-color: #f7f7f7; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #2c3e50; font-size: 20px;}
+        .section { margin-bottom: 20px; padding: 15px; border: 1px solid #e0e0e0; border-radius: 6px; background: #fafafa; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px;}
+        input[type="number"], select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+        button { width: 100%; padding: 12px; background-color: #07c160; color: white; border: none; border-radius: 4px; font-size: 16px; font-weight: bold; cursor: pointer; }
+        button:hover { background-color: #06ad56; }
+        #result { margin-top: 20px; padding: 15px; background-color: #e8f4fd; border-left: 5px solid #2196f3; font-weight: bold; font-size: 18px; display: none; }
+        .note { font-size: 12px; color: #888; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>ASCVD风险评估工具<br><span style="font-size:12px;color:#666;">（基于基层版2024年指南）</span></h2>
+    
+    <div class="section">
+        <div class="form-group">
+            <label>1. 是否已有动脉粥样硬化性心血管疾病 (ASCVD) 病史？</label>
+            <select id="hasASCVD">
+                <option value="no">否（进行一级预防评估）</option>
+                <option value="yes">是（进行二级预防评估）</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="section" id="secondaryPrevention" style="display:none;">
+        <div class="form-group">
+            <label>发生过几次“严重ASCVD事件”？</label>
+            <input type="number" id="severeEvents" value="0" min="0">
+            <div class="note">如近期急性冠脉综合征、既往心梗、缺血性卒中等。</div>
+        </div>
+        <div class="form-group">
+            <label>合并几个“高危险因素”？</label>
+            <input type="number" id="highRiskFactorsCount" value="0" min="0">
+            <div class="note">如早发冠心病、糖尿病、高血压、吸烟、CKD3-4期等。</div>
+        </div>
+    </div>
+
+    <div class="section" id="primaryPrevention">
+        <div class="form-group">
+            <label>年龄 (岁)</label>
+            <input type="number" id="age" value="40" min="18">
+        </div>
+        <div class="form-group">
+            <label>总胆固醇 (TC, mmol/L)</label>
+            <input type="number" id="tc" step="0.01" value="4.0">
+        </div>
+        <div class="form-group">
+            <label>低密度脂蛋白胆固醇 (LDL-C, mmol/L)</label>
+            <input type="number" id="ldl" step="0.01" value="2.0">
+        </div>
+        <div class="form-group">
+            <label>是否有糖尿病？</label>
+            <select id="hasDiabetes"><option value="no">否</option><option value="yes">是</option></select>
+        </div>
+        <div class="form-group">
+            <label>是否患有慢性肾脏病 (CKD) 3~4期？</label>
+            <select id="hasCKD"><option value="no">否</option><option value="yes">是</option></select>
+        </div>
+        <div class="form-group">
+            <label>是否有高血压？</label>
+            <select id="hasHypertension"><option value="no">否</option><option value="yes">是</option></select>
+        </div>
+        <div class="form-group">
+            <label>其他危险因素个数 (0~3个)</label>
+            <input type="number" id="otherRiskFactors" value="0" min="0" max="3">
+            <div class="note">危险因素包括：吸烟、低HDL-C、年龄≥45岁(男)或≥55岁(女)。</div>
+        </div>
+    </div>
+
+    <button id="calcBtn">评估风险等级</button>
+
+    <div id="result"></div>
+</div>
+
+<script>
+    // 1. 绑定病史下拉菜单的切换事件
+    document.getElementById('hasASCVD').addEventListener('change', function() {
+        if (this.value === 'yes') {
+            document.getElementById('secondaryPrevention').style.display = 'block';
+            document.getElementById('primaryPrevention').style.display = 'none';
+        } else {
+            document.getElementById('secondaryPrevention').style.display = 'none';
+            document.getElementById('primaryPrevention').style.display = 'block';
+        }
+    });
+
+    // 2. 绑定按钮的点击事件 (避开内联 onclick 拦截)
+    document.getElementById('calcBtn').addEventListener('click', function() {
+        calculateRisk();
+    });
+
+    // 核心计算逻辑
+    function calculateRisk() {
+        const resultDiv = document.getElementById('result');
+        const hasASCVD = document.getElementById('hasASCVD').value;
+
+        // 【二级预防】
+        if (hasASCVD === 'yes') {
+            const events = parseInt(document.getElementById('severeEvents').value) || 0;
+            const factors = parseInt(document.getElementById('highRiskFactorsCount').value) || 0;
+            
+            if (events >= 2 || (events === 1 && factors >= 2)) {
+                showResult("超高危", "目标 LDL-C < 1.4 mmol/L 且较基线降低 > 50%");
+            } else {
+                showResult("极高危", "目标 LDL-C < 1.8 mmol/L 且较基线降低 > 50%");
+            }
+            return;
+        }
+
+        // 【一级预防】
+        const age = parseInt(document.getElementById('age').value) || 0;
+        const tc = parseFloat(document.getElementById('tc').value) || 0;
+        const ldl = parseFloat(document.getElementById('ldl').value) || 0;
+        const hasDiabetes = document.getElementById('hasDiabetes').value === 'yes';
+        const hasCKD = document.getElementById('hasCKD').value === 'yes';
+        const hasHTN = document.getElementById('hasHypertension').value === 'yes';
+        let riskCount = parseInt(document.getElementById('otherRiskFactors').value) || 0;
+        
+        if (riskCount > 3) riskCount = 3; 
+
+        // 直接列为高危
+        if (ldl >= 4.9 || tc >= 7.2 || (hasDiabetes && age >= 40) || hasCKD) {
+            showResult("高危", "目标 LDL-C < 2.6 mmol/L"); 
+            return;
+        }
+
+        // 胆固醇分层
+        let cholLevel = 1;
+        if ((tc >= 5.2 && tc < 7.2) || (ldl >= 3.4 && ldl < 4.9)) {
+            cholLevel = 3;
+        } else if ((tc >= 4.1 && tc < 5.2) || (ldl >= 2.6 && ldl < 3.4)) {
+            cholLevel = 2;
+        } else if ((tc >= 3.1 && tc < 4.1) || (ldl >= 1.8 && ldl < 2.6)) {
+            cholLevel = 1;
+        }
+
+        // 查表
+        let riskLevel = "";
+        if (!hasHTN) {
+            if (riskCount <= 1) riskLevel = "低危";
+            else if (riskCount === 2) riskLevel = (cholLevel === 3) ? "中危" : "低危";
+            else if (riskCount === 3) riskLevel = (cholLevel === 1) ? "低危" : "中危";
+        } else {
+            if (riskCount === 0) riskLevel = (cholLevel === 3) ? "中危" : "低危";
+            else if (riskCount === 1) riskLevel = "中危";
+            else if (riskCount === 2) riskLevel = (cholLevel === 1) ? "中危" : "高危";
+            else if (riskCount === 3) riskLevel = "高危";
+        }
+
+        let targetText = "目标 LDL-C < 3.4 mmol/L";
+        if (riskLevel === "中危" || riskLevel === "高危") targetText = "目标 LDL-C < 2.6 mmol/L";
+        if (hasDiabetes && (riskLevel === "低危" || riskLevel === "中危")) targetText = "目标 LDL-C < 2.6 mmol/L";
+
+        showResult(riskLevel, targetText);
+    }
+
+    function showResult(level, target) {
+        const resultDiv = document.getElementById('result');
+        let color = "#333";
+        if (level === "低危") color = "#4caf50";
+        if (level === "中危") color = "#ff9800";
+        if (level === "高危" || level === "极高危") color = "#f44336";
+        if (level === "超高危") color = "#b71c1c";
+
+        resultDiv.style.display = "block";
+        resultDiv.style.borderLeftColor = color;
+        resultDiv.innerHTML = `评估结果：<span style="color:${color}; font-size: 24px;">${level}</span><br>
+                               <span style="font-size: 14px; font-weight: normal;">治疗建议：${target}</span>`;
+    }
+</script>
+
+</body>
+</html>
